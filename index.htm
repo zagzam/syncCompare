@@ -1,0 +1,1835 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SyncCompare — Studio Local Video Comparison</title>
+
+  <!-- Inter & JetBrains Mono Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            suite: {
+              bg: '#0B0D11',
+              surface: '#131720',
+              elevated: '#191F2C',
+              border: '#242A36',
+              accent: '#3B82F6',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Minimal custom styles for volume slider and tile drag feedback -->
+  <style>
+    html, body {
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+      background-color: #0B0D11;
+      color: #F1F5F9;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overscroll-behavior: none;
+    }
+
+    /* Volume range slider styling */
+    input[type='range'].suite-volume {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type='range'].suite-volume:focus {
+      outline: none;
+    }
+    input[type='range'].suite-volume::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 9999px;
+      background: linear-gradient(
+        to right,
+        #3B82F6 var(--slider-progress, 80%),
+        #242A36 var(--slider-progress, 80%)
+      );
+    }
+    input[type='range'].suite-volume::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 12px;
+      width: 12px;
+      border-radius: 9999px;
+      background: #F8FAFC;
+      border: 2px solid #3B82F6;
+      margin-top: -4px;
+      box-shadow: 0 0 8px rgba(59, 130, 246, 0.5);
+      transition: transform 0.12s ease;
+    }
+    input[type='range'].suite-volume:hover::-webkit-slider-thumb {
+      transform: scale(1.18);
+    }
+    input[type='range'].suite-volume::-moz-range-track {
+      height: 4px;
+      border-radius: 9999px;
+      background: #242A36;
+    }
+    input[type='range'].suite-volume::-moz-range-progress {
+      height: 4px;
+      border-radius: 9999px;
+      background: #3B82F6;
+    }
+    input[type='range'].suite-volume::-moz-range-thumb {
+      height: 12px;
+      width: 12px;
+      border-radius: 9999px;
+      background: #F8FAFC;
+      border: 2px solid #3B82F6;
+      box-shadow: 0 0 8px rgba(59, 130, 246, 0.5);
+    }
+    input[type='range'].suite-volume:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    /* Drag-and-drop tile states */
+    .tile-dragging {
+      opacity: 0.42;
+      transform: scale(0.985);
+    }
+    .tile-drag-over {
+      box-shadow: inset 0 0 0 2px #3B82F6, 0 0 24px rgba(59, 130, 246, 0.3);
+      border-color: #3B82F6 !important;
+    }
+  </style>
+</head>
+<body class="h-[100dvh] w-screen overflow-hidden flex flex-col bg-[#0B0D11] text-slate-100 select-none">
+
+  <!-- Hidden File Input (1–4 Local Video Files) -->
+  <input
+    id="file-input"
+    type="file"
+    accept="video/*"
+    multiple
+    class="hidden"
+    aria-label="Select local video files"
+  />
+
+  <!-- =========================================================================
+       COMPACT TOP HEADER (~44px)
+  ========================================================================== -->
+  <header class="h-[44px] shrink-0 px-3 sm:px-4 bg-[#131720] border-b border-[#242A36] flex items-center justify-between gap-2 z-30 relative">
+    <!-- Left: Brand Logo, Title, Video Count Badge -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-6 h-6 rounded-md bg-[#3B82F6]/15 border border-[#3B82F6]/40 flex items-center justify-center shrink-0">
+        <svg class="w-3.5 h-3.5 text-[#3B82F6]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="18" rx="2" />
+          <line x1="12" y1="3" x2="12" y2="21" />
+          <polygon points="6.5 9 9.5 12 6.5 15" fill="currentColor" stroke="none" />
+          <polygon points="15.5 9 18.5 12 15.5 15" fill="currentColor" stroke="none" />
+        </svg>
+      </div>
+      <h1 class="text-xs sm:text-sm font-semibold tracking-tight text-slate-100 truncate">
+        SyncCompare
+      </h1>
+      <span
+        id="slot-counter"
+        class="font-mono text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#0B0D11] border border-[#242A36] text-slate-300 tabular-nums shrink-0"
+      >
+        0/4
+      </span>
+    </div>
+
+    <!-- Right: Add Videos, Clear All, Keyboard Shortcuts Popover (?) -->
+    <div class="flex items-center gap-2 shrink-0">
+      <button
+        id="btn-add-videos"
+        type="button"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-[#3B82F6] hover:bg-blue-500 active:bg-blue-700 text-white transition-colors disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+        title="Add local video files (up to 4)"
+      >
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+        <span>Add Videos</span>
+      </button>
+
+      <button
+        id="btn-clear-all"
+        type="button"
+        disabled
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-[#191F2C] hover:bg-rose-500/15 hover:text-rose-300 hover:border-rose-500/40 border border-[#242A36] text-slate-300 transition-colors disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+        title="Remove all videos and release memory"
+      >
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6" />
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+          <path d="M10 11v6" />
+          <path d="M14 11v6" />
+        </svg>
+        <span class="hidden sm:inline">Clear All</span>
+      </button>
+
+      <!-- Keyboard Shortcuts Popover Trigger -->
+      <div class="relative">
+        <button
+          id="btn-shortcuts"
+          type="button"
+          aria-expanded="false"
+          aria-controls="shortcuts-popover"
+          class="w-7 h-7 rounded-md bg-[#191F2C] hover:bg-[#242A36] border border-[#242A36] text-slate-300 hover:text-white text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer"
+          title="Keyboard Shortcuts (?)"
+          aria-label="Keyboard Shortcuts"
+        >
+          ?
+        </button>
+
+        <!-- Shortcuts Popover Panel -->
+        <div
+          id="shortcuts-popover"
+          class="hidden absolute right-0 top-[36px] w-72 sm:w-80 rounded-xl bg-[#131720] border border-[#242A36] shadow-2xl p-3.5 z-50 text-xs"
+        >
+          <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-[#242A36]">
+            <span class="font-semibold text-slate-100">Keyboard Shortcuts</span>
+            <span class="text-[10px] font-mono text-slate-400">Studio Mode</span>
+          </div>
+          <div class="space-y-1.5 text-slate-300">
+            <div class="flex items-center justify-between gap-2">
+              <span>Play / Pause</span>
+              <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">Space</kbd>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span>Step −1 / +1 Frame (Paused)</span>
+              <span class="flex items-center gap-1">
+                <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">,</kbd>
+                <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">.</kbd>
+                <span class="text-slate-500">or</span>
+                <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">←/→</kbd>
+              </span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span>Step −10 / +10 Frames</span>
+              <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">Shift + ←/→</kbd>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span>Seek −2s / +2s (Playing)</span>
+              <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">← / →</kbd>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span>Decrease / Increase Speed</span>
+              <span class="flex items-center gap-1">
+                <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">[</kbd>
+                <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">]</kbd>
+              </span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span>Set A / B Loop Points</span>
+              <span class="flex items-center gap-1">
+                <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">I</kbd>
+                <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">O</kbd>
+              </span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span>Clear A-B Loop</span>
+              <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">Esc</kbd>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span>Mute / Unmute Video #1</span>
+              <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">M</kbd>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span>Restart to Frame 0</span>
+              <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">R</kbd>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span>Toggle Loop</span>
+              <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0B0D11] border border-[#242A36] text-slate-200">L</kbd>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       MAIN VIDEO COMPARISON STAGE (~88% OF VIEWPORT, STRICTLY ZERO SCROLL)
+  ========================================================================== -->
+  <main class="flex-1 min-h-0 relative p-2 overflow-hidden flex flex-col bg-[#0B0D11]">
+
+    <!-- Empty State Drop Zone (Visible when 0 videos loaded) -->
+    <div
+      id="empty-state"
+      role="button"
+      tabindex="0"
+      class="flex-1 min-h-0 rounded-xl border-2 border-dashed border-[#242A36] hover:border-[#3B82F6]/70 bg-[#0F1219] hover:bg-[#131720] transition-all flex flex-col items-center justify-center p-6 text-center cursor-pointer group"
+    >
+      <div class="w-14 h-14 rounded-2xl bg-[#3B82F6]/10 border border-[#3B82F6]/30 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
+        <svg class="w-7 h-7 text-[#3B82F6]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+      </div>
+      <h2 class="text-base sm:text-lg font-semibold text-slate-100 mb-1.5">
+        Drop 1–4 local video files here or click to browse
+      </h2>
+      <p class="text-xs sm:text-sm text-slate-400 max-w-md mb-6">
+        100% local playback via browser object URLs — zero uploads, instant frame-accurate comparison.
+      </p>
+
+      <div class="flex flex-wrap items-center justify-center gap-2 max-w-xl">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#131720] border border-[#242A36] text-xs text-slate-300">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#3B82F6]"></span>
+          Frame-exact ±1f / ±10f stepping
+        </span>
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#131720] border border-[#242A36] text-xs text-slate-300">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          Audio locked to Video #1
+        </span>
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#131720] border border-[#242A36] text-xs text-slate-300">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+          A-B Loop &amp; 40ms drift sync
+        </span>
+      </div>
+    </div>
+
+    <!-- Dynamic Video Grid Container (Visible when 1–4 videos loaded) -->
+    <div
+      id="video-grid"
+      class="hidden flex-1 min-h-0 w-full h-full grid gap-2"
+    ></div>
+
+    <!-- Full-Window External File Drag Overlay -->
+    <div
+      id="window-drop-overlay"
+      class="pointer-events-none opacity-0 transition-opacity duration-150 absolute inset-2 rounded-xl bg-[#0B0D11]/85 backdrop-blur-sm border-2 border-dashed border-[#3B82F6] z-40 flex flex-col items-center justify-center text-center p-4"
+    >
+      <div class="w-12 h-12 rounded-xl bg-[#3B82F6]/20 border border-[#3B82F6]/50 flex items-center justify-center mb-3">
+        <svg class="w-6 h-6 text-[#3B82F6]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+      </div>
+      <p id="window-drop-text" class="text-sm sm:text-base font-semibold text-white">
+        Drop video files to add to comparison stage
+      </p>
+      <p class="text-xs text-slate-400 mt-1">Up to 4 local videos supported simultaneously</p>
+    </div>
+
+    <!-- Non-blocking Floating Status Toast -->
+    <div
+      id="toast"
+      role="status"
+      aria-live="polite"
+      class="pointer-events-none opacity-0 translate-y-2 transition-all duration-200 fixed top-[54px] left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-lg bg-[#131720]/95 border border-[#242A36] shadow-2xl text-xs font-medium text-slate-100 backdrop-blur-md"
+    ></div>
+  </main>
+
+  <!-- =========================================================================
+       COMPACT BOTTOM MEDIA & PRECISION FRAME CONTROL BAR (~68px)
+  ========================================================================== -->
+  <footer class="h-[68px] shrink-0 bg-[#131720] border-t border-[#242A36] flex flex-col justify-between z-30">
+
+    <!-- Top Strip: High-Precision Interactive Timeline Scrubber (~18px) -->
+    <div
+      id="scrubber-container"
+      class="relative h-[18px] w-full px-3 sm:px-4 flex items-center cursor-pointer group/scrubber"
+      role="slider"
+      tabindex="0"
+      aria-label="Timeline scrubber"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow="0"
+    >
+      <!-- Hover Timecode + Frame Tooltip -->
+      <div
+        id="scrubber-tooltip"
+        class="pointer-events-none hidden absolute -top-7 px-2 py-0.5 rounded bg-[#0B0D11]/95 border border-[#242A36] shadow-lg font-mono text-[10px] text-slate-100 tabular-nums whitespace-nowrap z-40"
+      >
+        00:00.000 | F 0
+      </div>
+
+      <!-- Scrubber Track -->
+      <div
+        id="scrubber-track"
+        class="relative w-full h-[5px] group-hover/scrubber:h-[7px] transition-all rounded-full bg-[#242A36] overflow-visible"
+      >
+        <!-- A-B Loop Highlight Region -->
+        <div
+          id="scrubber-ab-region"
+          class="hidden absolute top-0 bottom-0 bg-amber-400/35 border-x-2 border-amber-400 rounded-[2px] pointer-events-none"
+        ></div>
+
+        <!-- Single A Marker (when A is set before B) -->
+        <div
+          id="scrubber-marker-a"
+          class="hidden absolute -top-[3px] -bottom-[3px] w-[2px] bg-amber-400 pointer-events-none"
+        ></div>
+
+        <!-- Played Progress Fill -->
+        <div
+          id="scrubber-fill"
+          class="absolute left-0 top-0 bottom-0 bg-[#3B82F6] rounded-l-full pointer-events-none"
+          style="width: 0%;"
+        ></div>
+
+        <!-- Playhead Thumb -->
+        <div
+          id="scrubber-thumb"
+          class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white border-2 border-[#3B82F6] shadow-[0_0_8px_rgba(59,130,246,0.6)] scale-90 group-hover/scrubber:scale-110 transition-transform pointer-events-none"
+          style="left: 0%;"
+        ></div>
+      </div>
+    </div>
+
+    <!-- Bottom Strip: Transport, Frame Stepping, Timecode/Frame, FPS, Speed, A-B Loop, Audio (~50px) -->
+    <div class="h-[50px] px-2.5 sm:px-4 flex items-center justify-between gap-2 overflow-hidden">
+
+      <!-- Left Group: Transport & Precision Frame Controls -->
+      <div class="flex items-center gap-1 shrink-0">
+        <!-- Restart to Frame 0 -->
+        <button
+          id="btn-restart"
+          type="button"
+          disabled
+          class="w-7 h-8 rounded-md bg-[#191F2C] hover:bg-[#242A36] border border-[#242A36] text-slate-300 hover:text-white flex items-center justify-center transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+          title="Restart to Frame 0 (R)"
+          aria-label="Restart to frame 0"
+        >
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <polyline points="3 3 3 8 8 8" />
+          </svg>
+        </button>
+
+        <!-- Step -10 Frames -->
+        <button
+          id="btn-step-back-10"
+          type="button"
+          disabled
+          class="hidden sm:inline-flex items-center justify-center h-8 px-2 rounded-md bg-[#191F2C] hover:bg-[#242A36] border border-[#242A36] font-mono text-[11px] font-medium text-slate-300 hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+          title="Step −10 frames (Shift + ←)"
+          aria-label="Step back 10 frames"
+        >
+          −10f
+        </button>
+
+        <!-- Step -1 Frame -->
+        <button
+          id="btn-step-back-1"
+          type="button"
+          disabled
+          class="inline-flex items-center justify-center h-8 px-2 rounded-md bg-[#191F2C] hover:bg-[#242A36] border border-[#242A36] font-mono text-[11px] font-medium text-slate-200 hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+          title="Step −1 frame (, or ←)"
+          aria-label="Step back 1 frame"
+        >
+          −1f
+        </button>
+
+        <!-- Prominent Play / Pause -->
+        <button
+          id="btn-play-pause"
+          type="button"
+          disabled
+          class="w-10 h-8 rounded-md bg-[#3B82F6] hover:bg-blue-500 active:bg-blue-700 text-white flex items-center justify-center shadow-md shadow-blue-500/20 transition-colors disabled:opacity-35 disabled:pointer-events-none cursor-pointer mx-0.5"
+          title="Play / Pause all (Space)"
+          aria-label="Play or Pause"
+        >
+          <svg id="icon-play" class="w-4 h-4 translate-x-[1px]" viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="6 4 20 12 6 20 6 4" />
+          </svg>
+          <svg id="icon-pause" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16" rx="1" />
+            <rect x="14" y="4" width="4" height="16" rx="1" />
+          </svg>
+        </button>
+
+        <!-- Step +1 Frame -->
+        <button
+          id="btn-step-fwd-1"
+          type="button"
+          disabled
+          class="inline-flex items-center justify-center h-8 px-2 rounded-md bg-[#191F2C] hover:bg-[#242A36] border border-[#242A36] font-mono text-[11px] font-medium text-slate-200 hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+          title="Step +1 frame (. or →)"
+          aria-label="Step forward 1 frame"
+        >
+          +1f
+        </button>
+
+        <!-- Step +10 Frames -->
+        <button
+          id="btn-step-fwd-10"
+          type="button"
+          disabled
+          class="hidden sm:inline-flex items-center justify-center h-8 px-2 rounded-md bg-[#191F2C] hover:bg-[#242A36] border border-[#242A36] font-mono text-[11px] font-medium text-slate-300 hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+          title="Step +10 frames (Shift + →)"
+          aria-label="Step forward 10 frames"
+        >
+          +10f
+        </button>
+      </div>
+
+      <!-- Center Group: Tabular Monospace Timecode & Frame Counter -->
+      <div class="flex items-center justify-center min-w-0 px-2 py-1 rounded-md bg-[#0B0D11] border border-[#242A36]">
+        <span
+          id="timecode-readout"
+          class="font-mono text-[11px] sm:text-xs font-medium text-slate-100 tabular-nums whitespace-nowrap"
+        >
+          00:00.000 <span class="text-slate-600 mx-1">|</span> <span class="text-[#3B82F6]">F</span> 0 <span class="text-slate-500">/ 0</span>
+        </span>
+      </div>
+
+      <!-- Right Group: FPS, Speed, A-B Loop, Standard Loop, Audio (#1) -->
+      <div class="flex items-center gap-1.5 shrink-0">
+
+        <!-- FPS Selector -->
+        <select
+          id="fps-select"
+          disabled
+          class="hidden md:block h-8 px-1.5 rounded-md bg-[#191F2C] hover:bg-[#242A36] border border-[#242A36] font-mono text-[11px] text-slate-200 focus:outline-none focus:border-[#3B82F6] cursor-pointer disabled:opacity-35 disabled:pointer-events-none tabular-nums"
+          title="Project Frame Rate (for exact frame stepping)"
+          aria-label="Frames per second"
+        >
+          <option value="23.976">23.976 fps</option>
+          <option value="24">24 fps</option>
+          <option value="25">25 fps</option>
+          <option value="29.97">29.97 fps</option>
+          <option value="30" selected>30 fps</option>
+          <option value="50">50 fps</option>
+          <option value="59.94">59.94 fps</option>
+          <option value="60">60 fps</option>
+        </select>
+
+        <!-- Playback Speed Selector -->
+        <select
+          id="speed-select"
+          disabled
+          class="h-8 px-1.5 rounded-md bg-[#191F2C] hover:bg-[#242A36] border border-[#242A36] font-mono text-[11px] text-slate-200 focus:outline-none focus:border-[#3B82F6] cursor-pointer disabled:opacity-35 disabled:pointer-events-none tabular-nums"
+          title="Playback Speed ([ / ])"
+          aria-label="Playback speed"
+        >
+          <option value="0.1">0.1×</option>
+          <option value="0.25">0.25×</option>
+          <option value="0.5">0.5×</option>
+          <option value="0.75">0.75×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.5">1.5×</option>
+          <option value="2">2×</option>
+        </select>
+
+        <!-- A-B Loop Control Cluster -->
+        <div class="hidden lg:flex items-center rounded-md bg-[#0B0D11] border border-[#242A36] p-0.5 gap-0.5">
+          <button
+            id="btn-loop-a"
+            type="button"
+            disabled
+            class="h-7 px-2 rounded text-[11px] font-mono font-semibold text-slate-300 hover:bg-[#191F2C] hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+            title="Set A In-Point (I)"
+          >
+            A
+          </button>
+          <button
+            id="btn-loop-b"
+            type="button"
+            disabled
+            class="h-7 px-2 rounded text-[11px] font-mono font-semibold text-slate-300 hover:bg-[#191F2C] hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+            title="Set B Out-Point (O)"
+          >
+            B
+          </button>
+          <button
+            id="btn-loop-clear"
+            type="button"
+            disabled
+            class="h-7 w-6 rounded text-xs text-slate-400 hover:bg-rose-500/20 hover:text-rose-300 flex items-center justify-center transition-colors disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+            title="Clear A-B Loop (Esc)"
+            aria-label="Clear A-B loop"
+          >
+            ×
+          </button>
+        </div>
+
+        <!-- Standard Loop Toggle -->
+        <button
+          id="btn-loop"
+          type="button"
+          disabled
+          aria-pressed="true"
+          class="w-8 h-8 rounded-md bg-[#3B82F6]/20 border border-[#3B82F6]/50 text-[#3B82F6] hover:bg-[#3B82F6]/30 flex items-center justify-center transition-colors disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+          title="Toggle Loop Playback (L)"
+          aria-label="Toggle Loop"
+        >
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="17 1 21 5 17 9" />
+            <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+            <polyline points="7 23 3 19 7 15" />
+            <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+          </svg>
+        </button>
+
+        <!-- Master Audio Controls (Strictly Video #1) -->
+        <div class="flex items-center gap-1.5 h-8 px-2 rounded-md bg-[#0B0D11] border border-[#242A36]">
+          <button
+            id="btn-mute"
+            type="button"
+            disabled
+            class="text-slate-300 hover:text-white transition-colors disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center cursor-pointer"
+            title="Mute / Unmute Video #1 (M)"
+            aria-label="Mute or Unmute Video 1"
+          >
+            <svg id="icon-vol-on" class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+            <svg id="icon-vol-muted" class="w-4 h-4 text-rose-400 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <line x1="23" y1="9" x2="17" y2="15" />
+              <line x1="17" y1="9" x2="23" y2="15" />
+            </svg>
+          </button>
+
+          <input
+            id="volume-slider"
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value="0.8"
+            disabled
+            class="suite-volume hidden sm:block w-16 xl:w-20"
+            style="--slider-progress: 80%;"
+            title="Master Volume (Video #1)"
+            aria-label="Volume for Video 1"
+          />
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- =========================================================================
+       APPLICATION LOGIC
+  ========================================================================== -->
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // CONSTANTS & APPLICATION STATE
+      // =========================================================================
+      const MAX_VIDEOS = 4;
+      const DRIFT_THRESHOLD_SECONDS = 0.04; // Tight 40ms drift lock threshold
+      const SPEED_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2];
+
+      /**
+       * Video item structure:
+       * {
+       *   id: string,
+       *   file: File,
+       *   name: string,
+       *   url: string,
+       *   duration: number,
+       *   width: number,
+       *   height: number,
+       *   tileEl: HTMLElement,
+       *   videoEl: HTMLVideoElement,
+       *   badgeEl: HTMLElement,
+       *   resEl: HTMLElement,
+       *   btnLeftEl: HTMLButtonElement,
+       *   btnRightEl: HTMLButtonElement
+       * }
+       */
+      const state = {
+        videos: [],
+        isPlaying: false,
+        isMuted: false,
+        volume: 0.8,
+        fps: 30,
+        playbackRate: 1,
+        isLooping: true,
+        loopA: null, // seconds or null
+        loopB: null, // seconds or null
+        isScrubbing: false,
+        wasPlayingBeforeScrub: false,
+        draggedId: null,
+        windowDragDepth: 0,
+        toastTimer: null,
+      };
+
+      // =========================================================================
+      // DOM REFERENCES
+      // =========================================================================
+      const dom = {
+        fileInput: document.getElementById('file-input'),
+        slotCounter: document.getElementById('slot-counter'),
+        btnAddVideos: document.getElementById('btn-add-videos'),
+        btnClearAll: document.getElementById('btn-clear-all'),
+        btnShortcuts: document.getElementById('btn-shortcuts'),
+        shortcutsPopover: document.getElementById('shortcuts-popover'),
+
+        emptyState: document.getElementById('empty-state'),
+        videoGrid: document.getElementById('video-grid'),
+        windowDropOverlay: document.getElementById('window-drop-overlay'),
+        windowDropText: document.getElementById('window-drop-text'),
+        toast: document.getElementById('toast'),
+
+        scrubberContainer: document.getElementById('scrubber-container'),
+        scrubberTrack: document.getElementById('scrubber-track'),
+        scrubberFill: document.getElementById('scrubber-fill'),
+        scrubberThumb: document.getElementById('scrubber-thumb'),
+        scrubberTooltip: document.getElementById('scrubber-tooltip'),
+        scrubberAbRegion: document.getElementById('scrubber-ab-region'),
+        scrubberMarkerA: document.getElementById('scrubber-marker-a'),
+
+        btnRestart: document.getElementById('btn-restart'),
+        btnStepBack10: document.getElementById('btn-step-back-10'),
+        btnStepBack1: document.getElementById('btn-step-back-1'),
+        btnPlayPause: document.getElementById('btn-play-pause'),
+        iconPlay: document.getElementById('icon-play'),
+        iconPause: document.getElementById('icon-pause'),
+        btnStepFwd1: document.getElementById('btn-step-fwd-1'),
+        btnStepFwd10: document.getElementById('btn-step-fwd-10'),
+
+        timecodeReadout: document.getElementById('timecode-readout'),
+        fpsSelect: document.getElementById('fps-select'),
+        speedSelect: document.getElementById('speed-select'),
+
+        btnLoopA: document.getElementById('btn-loop-a'),
+        btnLoopB: document.getElementById('btn-loop-b'),
+        btnLoopClear: document.getElementById('btn-loop-clear'),
+        btnLoop: document.getElementById('btn-loop'),
+
+        btnMute: document.getElementById('btn-mute'),
+        iconVolOn: document.getElementById('icon-vol-on'),
+        iconVolMuted: document.getElementById('icon-vol-muted'),
+        volumeSlider: document.getElementById('volume-slider'),
+      };
+
+      // =========================================================================
+      // UTILITY & PRECISION FRAME MATH
+      // =========================================================================
+
+      /**
+       * Formats seconds into MM:SS.mmm (milliseconds) for studio precision.
+       */
+      function formatTimecodeMs(seconds) {
+        if (!Number.isFinite(seconds) || seconds < 0) return '00:00.000';
+        const mins = Math.floor(seconds / 60);
+        const secs = Math.floor(seconds % 60);
+        const ms = Math.floor((seconds % 1) * 1000);
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(ms).padStart(3, '0')}`;
+      }
+
+      /**
+       * Computes master timeline duration (max duration across all loaded videos).
+       */
+      function getMasterDuration() {
+        let maxDur = 0;
+        for (const item of state.videos) {
+          if (Number.isFinite(item.duration) && item.duration > maxDur) {
+            maxDur = item.duration;
+          }
+        }
+        return maxDur;
+      }
+
+      /**
+       * Computes integer frame index from time in seconds using selected FPS.
+       */
+      function timeToFrame(seconds) {
+        if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+        return Math.floor(seconds * state.fps + 1e-6);
+      }
+
+      /**
+       * Computes maximum integer frame index for the master timeline.
+       */
+      function getMaxFrame() {
+        const duration = getMasterDuration();
+        if (duration <= 0) return 0;
+        return Math.max(0, Math.floor(duration * state.fps));
+      }
+
+      /**
+       * Displays a non-blocking floating toast notification.
+       */
+      function showToast(message) {
+        dom.toast.textContent = message;
+        dom.toast.classList.remove('opacity-0', 'translate-y-2');
+        dom.toast.classList.add('opacity-100', 'translate-y-0');
+
+        clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => {
+          dom.toast.classList.remove('opacity-100', 'translate-y-0');
+          dom.toast.classList.add('opacity-0', 'translate-y-2');
+        }, 2100);
+      }
+
+      /**
+       * Sets CSS fill percentage for volume range slider.
+       */
+      function setVolumeFill(fraction) {
+        const pct = Math.max(0, Math.min(100, (fraction || 0) * 100));
+        dom.volumeSlider.style.setProperty('--slider-progress', `${pct}%`);
+      }
+
+      /**
+       * Checks whether a File is a video file.
+       */
+      function isVideoFile(file) {
+        if (file.type && file.type.startsWith('video/')) return true;
+        return /\.(mp4|webm|mkv|mov|avi|m4v|ogv|ts|mts|m2ts)$/i.test(file.name);
+      }
+
+      // =========================================================================
+      // PERSISTENT VIDEO TILE CREATION & DOM MANAGEMENT
+      // =========================================================================
+
+      /**
+       * Builds a video item and its persistent tile DOM node.
+       * Reordering moves existing nodes without reloading or losing playback position.
+       */
+      function createVideoItem(file) {
+        const id = `vid_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const url = URL.createObjectURL(file);
+
+        const tileEl = document.createElement('div');
+        tileEl.dataset.id = id;
+        tileEl.draggable = true;
+        tileEl.className =
+          'relative min-h-0 min-w-0 w-full h-full rounded-lg overflow-hidden bg-black border border-[#242A36] group transition-shadow duration-150 cursor-grab active:cursor-grabbing';
+
+        const videoEl = document.createElement('video');
+        videoEl.src = url;
+        videoEl.playsInline = true;
+        videoEl.preload = 'auto';
+        videoEl.muted = true;
+        videoEl.playbackRate = state.playbackRate;
+        videoEl.className = 'w-full h-full object-contain block pointer-events-none';
+
+        // Top-left HUD: Order badge (#1 AUDIO / #2..#4), Filename, Native Resolution
+        const topLeft = document.createElement('div');
+        topLeft.className =
+          'pointer-events-none absolute top-2 left-2 right-24 flex items-center gap-1.5 z-10 opacity-75 group-hover:opacity-100 transition-opacity duration-150';
+
+        const badgeEl = document.createElement('span');
+        badgeEl.className =
+          'inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold tabular-nums shrink-0 backdrop-blur-md border';
+
+        const nameEl = document.createElement('span');
+        nameEl.textContent = file.name;
+        nameEl.title = file.name;
+        nameEl.className =
+          'px-2 py-0.5 rounded-md bg-[#0B0D11]/75 border border-[#242A36] text-[11px] font-medium text-slate-200 truncate backdrop-blur-md';
+
+        const resEl = document.createElement('span');
+        resEl.textContent = '...';
+        resEl.className =
+          'hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-[#0B0D11]/75 border border-[#242A36] font-mono text-[10px] text-slate-400 tabular-nums shrink-0 backdrop-blur-md';
+
+        topLeft.append(badgeEl, nameEl, resEl);
+
+        // Top-right HUD: Reorder Left / Right + Remove (×)
+        const topRight = document.createElement('div');
+        topRight.className =
+          'absolute top-2 right-2 flex items-center gap-1 z-10 opacity-50 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150';
+
+        const btnBase =
+          'w-6 h-6 rounded-md bg-[#0B0D11]/80 hover:bg-[#3B82F6] border border-[#242A36] text-slate-200 hover:text-white flex items-center justify-center backdrop-blur-md transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer';
+
+        const btnLeftEl = document.createElement('button');
+        btnLeftEl.type = 'button';
+        btnLeftEl.className = btnBase;
+        btnLeftEl.title = 'Move Left';
+        btnLeftEl.setAttribute('aria-label', 'Move video left');
+        btnLeftEl.innerHTML =
+          '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>';
+
+        const btnRightEl = document.createElement('button');
+        btnRightEl.type = 'button';
+        btnRightEl.className = btnBase;
+        btnRightEl.title = 'Move Right';
+        btnRightEl.setAttribute('aria-label', 'Move video right');
+        btnRightEl.innerHTML =
+          '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+
+        const btnRemoveEl = document.createElement('button');
+        btnRemoveEl.type = 'button';
+        btnRemoveEl.className =
+          'w-6 h-6 rounded-md bg-[#0B0D11]/80 hover:bg-rose-600 border border-[#242A36] text-slate-200 hover:text-white flex items-center justify-center backdrop-blur-md transition-colors cursor-pointer';
+        btnRemoveEl.title = 'Remove video';
+        btnRemoveEl.setAttribute('aria-label', 'Remove video');
+        btnRemoveEl.innerHTML =
+          '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+        topRight.append(btnLeftEl, btnRightEl, btnRemoveEl);
+        tileEl.append(videoEl, topLeft, topRight);
+
+        const item = {
+          id,
+          file,
+          name: file.name,
+          url,
+          duration: 0,
+          width: 0,
+          height: 0,
+          tileEl,
+          videoEl,
+          badgeEl,
+          resEl,
+          btnLeftEl,
+          btnRightEl,
+        };
+
+        // Video metadata loaded
+        videoEl.addEventListener('loadedmetadata', () => {
+          item.duration = Number.isFinite(videoEl.duration) ? videoEl.duration : 0;
+          item.width = videoEl.videoWidth || 0;
+          item.height = videoEl.videoHeight || 0;
+          resEl.textContent = item.width && item.height ? `${item.width}×${item.height}` : 'Video';
+
+          // Sync newly added video to current master time
+          if (state.videos.length > 1 && state.videos[0] !== item) {
+            const masterTime = state.videos[0].videoEl.currentTime || 0;
+            videoEl.currentTime = Math.min(masterTime, item.duration || masterTime);
+            if (state.isPlaying) {
+              videoEl.play().catch(() => {});
+            }
+          }
+          updateTimelineUI();
+          updateAbVisuals();
+        });
+
+        videoEl.addEventListener('error', () => {
+          resEl.textContent = 'Decode Err';
+          showToast(`Unable to decode "${file.name}".`);
+        });
+
+        // Master video (#1) ended event
+        videoEl.addEventListener('ended', () => {
+          if (state.videos[0] !== item) return;
+          if (state.loopA !== null && state.loopB !== null && state.loopB > state.loopA) {
+            seekAll(state.loopA);
+            playAll();
+          } else if (state.isLooping) {
+            seekAll(0);
+            playAll();
+          } else {
+            pauseAll();
+          }
+        });
+
+        // Clicking video canvas toggles play/pause
+        tileEl.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          togglePlayPause();
+        });
+
+        // Reorder & remove buttons
+        btnLeftEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          moveVideo(id, -1);
+        });
+
+        btnRightEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          moveVideo(id, 1);
+        });
+
+        btnRemoveEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          removeVideo(id);
+        });
+
+        // HTML5 drag-and-drop tile swapping
+        tileEl.addEventListener('dragstart', (e) => {
+          state.draggedId = id;
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', id);
+          requestAnimationFrame(() => tileEl.classList.add('tile-dragging'));
+        });
+
+        tileEl.addEventListener('dragend', () => {
+          state.draggedId = null;
+          tileEl.classList.remove('tile-dragging');
+          for (const v of state.videos) {
+            v.tileEl.classList.remove('tile-drag-over');
+          }
+        });
+
+        tileEl.addEventListener('dragover', (e) => {
+          if (!state.draggedId || state.draggedId === id) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          tileEl.classList.add('tile-drag-over');
+        });
+
+        tileEl.addEventListener('dragleave', () => {
+          tileEl.classList.remove('tile-drag-over');
+        });
+
+        tileEl.addEventListener('drop', (e) => {
+          if (!state.draggedId || state.draggedId === id) return;
+          e.preventDefault();
+          e.stopPropagation();
+          tileEl.classList.remove('tile-drag-over');
+          reorderVideos(state.draggedId, id);
+        });
+
+        return item;
+      }
+
+      // =========================================================================
+      // VIDEO LIST MANAGEMENT (ADD, REMOVE, CLEAR, REORDER)
+      // =========================================================================
+
+      function addFiles(fileList) {
+        if (!fileList || fileList.length === 0) return;
+
+        const remaining = MAX_VIDEOS - state.videos.length;
+        if (remaining <= 0) {
+          showToast(`Maximum ${MAX_VIDEOS} videos loaded. Remove one to add more.`);
+          return;
+        }
+
+        const validFiles = Array.from(fileList).filter(isVideoFile);
+        const skipped = fileList.length - validFiles.length;
+
+        if (validFiles.length === 0) {
+          showToast('Please select valid local video files.');
+          return;
+        }
+
+        const toAdd = validFiles.slice(0, remaining);
+        const excess = validFiles.length - toAdd.length;
+
+        for (const file of toAdd) {
+          state.videos.push(createVideoItem(file));
+        }
+
+        renderStage();
+        enforceAudioPolicy();
+        updateControlsAvailability();
+        updateTimelineUI();
+
+        if (excess > 0) {
+          showToast(`Loaded ${toAdd.length} video(s). Stage limit is ${MAX_VIDEOS}.`);
+        } else if (skipped > 0) {
+          showToast(`Loaded ${toAdd.length} video(s). Skipped ${skipped} non-video file(s).`);
+        }
+      }
+
+      function removeVideo(id) {
+        const idx = state.videos.findIndex((v) => v.id === id);
+        if (idx === -1) return;
+
+        const [removed] = state.videos.splice(idx, 1);
+        cleanupVideoItem(removed);
+
+        if (state.videos.length === 0) {
+          resetEmptyTimeline();
+        }
+
+        renderStage();
+        enforceAudioPolicy();
+        updateControlsAvailability();
+        updateTimelineUI();
+        updateAbVisuals();
+
+        if (idx === 0 && state.videos.length > 0) {
+          showToast(`Audio active on #1: ${state.videos[0].name}`);
+        }
+      }
+
+      function clearAllVideos() {
+        if (state.videos.length === 0) return;
+        for (const item of state.videos) {
+          cleanupVideoItem(item);
+        }
+        state.videos = [];
+        resetEmptyTimeline();
+        renderStage();
+        updateControlsAvailability();
+        showToast('Cleared all videos');
+      }
+
+      function resetEmptyTimeline() {
+        state.isPlaying = false;
+        state.loopA = null;
+        state.loopB = null;
+        updatePlayPauseIcon();
+        dom.scrubberFill.style.width = '0%';
+        dom.scrubberThumb.style.left = '0%';
+        dom.timecodeReadout.innerHTML =
+          '00:00.000 <span class="text-slate-600 mx-1">|</span> <span class="text-[#3B82F6]">F</span> 0 <span class="text-slate-500">/ 0</span>';
+        updateAbVisuals();
+      }
+
+      function cleanupVideoItem(item) {
+        try {
+          item.videoEl.pause();
+          item.videoEl.removeAttribute('src');
+          item.videoEl.load();
+          URL.revokeObjectURL(item.url);
+          item.tileEl.remove();
+        } catch (err) {
+          console.error('Cleanup error:', err);
+        }
+      }
+
+      function moveVideo(id, delta) {
+        const idx = state.videos.findIndex((v) => v.id === id);
+        const targetIdx = idx + delta;
+        if (idx === -1 || targetIdx < 0 || targetIdx >= state.videos.length) return;
+
+        const prevFirstId = state.videos[0]?.id;
+        const [moved] = state.videos.splice(idx, 1);
+        state.videos.splice(targetIdx, 0, moved);
+
+        renderStage();
+        enforceAudioPolicy();
+
+        if (state.videos[0]?.id !== prevFirstId) {
+          showToast(`Audio moved to #1: ${state.videos[0].name}`);
+        }
+      }
+
+      function reorderVideos(sourceId, targetId) {
+        const fromIdx = state.videos.findIndex((v) => v.id === sourceId);
+        const toIdx = state.videos.findIndex((v) => v.id === targetId);
+        if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+
+        const prevFirstId = state.videos[0]?.id;
+        const [moved] = state.videos.splice(fromIdx, 1);
+        state.videos.splice(toIdx, 0, moved);
+
+        renderStage();
+        enforceAudioPolicy();
+
+        if (state.videos[0]?.id !== prevFirstId) {
+          showToast(`Audio moved to #1: ${state.videos[0].name}`);
+        }
+      }
+
+      // =========================================================================
+      // DYNAMIC ZERO-SCROLL GRID RENDERING (1 TO 4 VIDEOS)
+      // =========================================================================
+
+      function renderStage() {
+        const count = state.videos.length;
+        dom.slotCounter.textContent = `${count}/${MAX_VIDEOS}`;
+
+        if (count === 0) {
+          dom.emptyState.classList.remove('hidden');
+          dom.videoGrid.classList.add('hidden');
+          return;
+        }
+
+        dom.emptyState.classList.add('hidden');
+        dom.videoGrid.classList.remove('hidden');
+
+        // Exact zero-scroll grid geometries
+        dom.videoGrid.className = 'flex-1 min-h-0 w-full h-full grid gap-2 ';
+        if (count === 1) {
+          dom.videoGrid.className += 'grid-cols-1 grid-rows-1';
+        } else if (count === 2) {
+          dom.videoGrid.className += 'grid-cols-1 grid-rows-2 sm:grid-cols-2 sm:grid-rows-1';
+        } else if (count === 3) {
+          // 4-column x 2-row grid: #1 & #2 top 50%x50%, #3 centered bottom 50%x50%
+          dom.videoGrid.className += 'grid-cols-4 grid-rows-2';
+        } else {
+          dom.videoGrid.className += 'grid-cols-2 grid-rows-2';
+        }
+
+        state.videos.forEach((item, index) => {
+          item.tileEl.classList.remove('col-span-2', 'col-start-2', 'row-span-1');
+
+          if (count === 3) {
+            item.tileEl.classList.add('col-span-2', 'row-span-1');
+            if (index === 2) {
+              item.tileEl.classList.add('col-start-2');
+            }
+          }
+
+          // Order badge + Active AUDIO badge on #1
+          if (index === 0) {
+            item.badgeEl.className =
+              'inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold tabular-nums shrink-0 backdrop-blur-md border bg-emerald-500/20 border-emerald-400/40 text-emerald-300';
+            item.badgeEl.innerHTML =
+              '<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg><span>#1 AUDIO</span>';
+          } else {
+            item.badgeEl.className =
+              'inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold tabular-nums shrink-0 backdrop-blur-md border bg-[#0B0D11]/80 border-[#242A36] text-slate-300';
+            item.badgeEl.textContent = `#${index + 1}`;
+          }
+
+          item.btnLeftEl.disabled = index === 0;
+          item.btnRightEl.disabled = index === count - 1;
+
+          // Re-append persistent DOM node without reloading video
+          dom.videoGrid.appendChild(item.tileEl);
+        });
+      }
+
+      // =========================================================================
+      // SYNCHRONIZED PLAYBACK, PRECISION FRAME STEPPING & DRIFT LOCK
+      // =========================================================================
+
+      function enforceAudioPolicy() {
+        state.videos.forEach((item, index) => {
+          if (index === 0) {
+            item.videoEl.volume = state.volume;
+            item.videoEl.muted = state.isMuted || state.volume === 0;
+          } else {
+            item.videoEl.muted = true;
+          }
+          item.videoEl.playbackRate = state.playbackRate;
+        });
+
+        const effectivelyMuted = state.isMuted || state.volume === 0;
+        dom.iconVolOn.classList.toggle('hidden', effectivelyMuted);
+        dom.iconVolMuted.classList.toggle('hidden', !effectivelyMuted);
+      }
+
+      async function playAll() {
+        if (state.videos.length === 0) return;
+
+        const duration = getMasterDuration();
+        const masterTime = state.videos[0].videoEl.currentTime || 0;
+
+        // Respect A-B loop region start if outside B
+        if (state.loopA !== null && state.loopB !== null && state.loopB > state.loopA) {
+          if (masterTime < state.loopA - 0.02 || masterTime >= state.loopB - 0.02) {
+            seekAll(state.loopA);
+          } else {
+            syncSecondariesToMaster(true);
+          }
+        } else if (duration > 0 && masterTime >= duration - 0.05) {
+          seekAll(0);
+        } else {
+          syncSecondariesToMaster(true);
+        }
+
+        enforceAudioPolicy();
+
+        const playPromises = state.videos.map((item) => {
+          if (item.duration > 0 && item.videoEl.currentTime >= item.duration - 0.02) {
+            return Promise.resolve();
+          }
+          return item.videoEl.play().catch(() => {});
+        });
+
+        await Promise.all(playPromises);
+        state.isPlaying = true;
+        updatePlayPauseIcon();
+      }
+
+      function pauseAll() {
+        for (const item of state.videos) {
+          item.videoEl.pause();
+        }
+        state.isPlaying = false;
+        syncSecondariesToMaster(true);
+        updatePlayPauseIcon();
+        updateTimelineUI();
+      }
+
+      function togglePlayPause() {
+        if (state.videos.length === 0) return;
+        if (state.isPlaying) {
+          pauseAll();
+        } else {
+          playAll();
+        }
+      }
+
+      /**
+       * Seeks all videos cleanly to `targetTime` (clamped per video duration).
+       */
+      function seekAll(targetTime) {
+        if (state.videos.length === 0) return;
+        const duration = getMasterDuration();
+        const clamped = Math.max(0, Math.min(targetTime, duration || targetTime));
+
+        for (const item of state.videos) {
+          const itemMax = item.duration > 0 ? item.duration : clamped;
+          item.videoEl.currentTime = Math.min(clamped, itemMax);
+        }
+
+        updateTimelineUI(clamped);
+      }
+
+      /**
+       * Precision Frame Stepping:
+       * Auto-pauses all videos, computes exact integer frame index from current time
+       * and selected FPS, applies delta clamped to [0, maxFrame], and seeks all videos
+       * cleanly to (targetFrame + 0.001) / fps to avoid floating-point boundary errors.
+       */
+      function stepFrames(deltaFrames) {
+        if (state.videos.length === 0) return;
+        if (state.isPlaying) {
+          pauseAll();
+        }
+
+        const duration = getMasterDuration();
+        const currentTime = state.videos[0].videoEl.currentTime || 0;
+        const currentFrame = timeToFrame(currentTime);
+        const maxFrame = getMaxFrame();
+        const targetFrame = Math.max(0, Math.min(maxFrame, currentFrame + deltaFrames));
+
+        const targetTime =
+          targetFrame === 0
+            ? 0
+            : Math.min(duration || Infinity, (targetFrame + 0.001) / state.fps);
+
+        seekAll(targetTime);
+      }
+
+      /**
+       * Seeks by a time delta in seconds (used for ±2s while playing).
+       */
+      function seekBySeconds(deltaSec) {
+        if (state.videos.length === 0) return;
+        const current = state.videos[0].videoEl.currentTime || 0;
+        seekAll(current + deltaSec);
+      }
+
+      /**
+       * Active drift-correction: keeps secondary videos locked within 40ms of Video #1.
+       */
+      function syncSecondariesToMaster(force = false) {
+        if (state.videos.length < 2) return;
+        const masterTime = state.videos[0].videoEl.currentTime;
+
+        for (let i = 1; i < state.videos.length; i++) {
+          const sec = state.videos[i];
+          const secEl = sec.videoEl;
+
+          if (sec.duration > 0 && masterTime >= sec.duration) {
+            if (!secEl.paused) secEl.pause();
+            continue;
+          }
+
+          const drift = Math.abs(secEl.currentTime - masterTime);
+          if (force ? drift > 0.002 : drift > DRIFT_THRESHOLD_SECONDS) {
+            secEl.currentTime = masterTime;
+          }
+
+          if (state.isPlaying && secEl.paused && (!sec.duration || masterTime < sec.duration - 0.05)) {
+            secEl.play().catch(() => {});
+          }
+        }
+      }
+
+      // =========================================================================
+      // A-B LOOP CONTROLS
+      // =========================================================================
+
+      function setLoopPointA() {
+        if (state.videos.length === 0) return;
+        const now = state.videos[0].videoEl.currentTime || 0;
+        state.loopA = now;
+        if (state.loopB !== null && state.loopB <= state.loopA) {
+          state.loopB = null;
+        }
+        updateAbVisuals();
+        showToast(`Loop A set at ${formatTimecodeMs(now)} (F ${timeToFrame(now)})`);
+      }
+
+      function setLoopPointB() {
+        if (state.videos.length === 0) return;
+        const now = state.videos[0].videoEl.currentTime || 0;
+        if (state.loopA === null) {
+          state.loopA = 0;
+        }
+        if (now <= state.loopA) {
+          showToast('Set B point after A point.');
+          return;
+        }
+        state.loopB = now;
+        updateAbVisuals();
+        showToast(`A-B Loop active: F ${timeToFrame(state.loopA)} → F ${timeToFrame(state.loopB)}`);
+      }
+
+      function clearAbLoop(silent = false) {
+        if (state.loopA === null && state.loopB === null) return;
+        state.loopA = null;
+        state.loopB = null;
+        updateAbVisuals();
+        if (!silent) showToast('A-B Loop cleared');
+      }
+
+      function updateAbVisuals() {
+        const duration = getMasterDuration();
+        const hasA = state.loopA !== null;
+        const hasB = state.loopB !== null;
+        const activeRegion = hasA && hasB && state.loopB > state.loopA && duration > 0;
+
+        // Button active highlights
+        dom.btnLoopA.className = hasA
+          ? 'h-7 px-2 rounded text-[11px] font-mono font-semibold bg-amber-400/20 text-amber-300 border border-amber-400/40 transition-colors cursor-pointer'
+          : 'h-7 px-2 rounded text-[11px] font-mono font-semibold text-slate-300 hover:bg-[#191F2C] hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer';
+
+        dom.btnLoopB.className = hasB
+          ? 'h-7 px-2 rounded text-[11px] font-mono font-semibold bg-amber-400/20 text-amber-300 border border-amber-400/40 transition-colors cursor-pointer'
+          : 'h-7 px-2 rounded text-[11px] font-mono font-semibold text-slate-300 hover:bg-[#191F2C] hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer';
+
+        dom.btnLoopClear.disabled = !(hasA || hasB);
+
+        // Scrubber highlight visuals
+        if (activeRegion) {
+          const leftPct = Math.max(0, Math.min(100, (state.loopA / duration) * 100));
+          const rightPct = Math.max(leftPct, Math.min(100, (state.loopB / duration) * 100));
+          dom.scrubberAbRegion.style.left = `${leftPct}%`;
+          dom.scrubberAbRegion.style.width = `${rightPct - leftPct}%`;
+          dom.scrubberAbRegion.classList.remove('hidden');
+          dom.scrubberMarkerA.classList.add('hidden');
+        } else if (hasA && duration > 0) {
+          const leftPct = Math.max(0, Math.min(100, (state.loopA / duration) * 100));
+          dom.scrubberMarkerA.style.left = `${leftPct}%`;
+          dom.scrubberMarkerA.classList.remove('hidden');
+          dom.scrubberAbRegion.classList.add('hidden');
+        } else {
+          dom.scrubberAbRegion.classList.add('hidden');
+          dom.scrubberMarkerA.classList.add('hidden');
+        }
+      }
+
+      // =========================================================================
+      // UI UPDATES & HIGH-PRECISION ANIMATION LOOP
+      // =========================================================================
+
+      function updatePlayPauseIcon() {
+        dom.iconPlay.classList.toggle('hidden', state.isPlaying);
+        dom.iconPause.classList.toggle('hidden', !state.isPlaying);
+      }
+
+      function updateControlsAvailability() {
+        const hasVideos = state.videos.length > 0;
+        const isFull = state.videos.length >= MAX_VIDEOS;
+
+        dom.btnAddVideos.disabled = isFull;
+        dom.btnClearAll.disabled = !hasVideos;
+
+        dom.btnRestart.disabled = !hasVideos;
+        dom.btnStepBack10.disabled = !hasVideos;
+        dom.btnStepBack1.disabled = !hasVideos;
+        dom.btnPlayPause.disabled = !hasVideos;
+        dom.btnStepFwd1.disabled = !hasVideos;
+        dom.btnStepFwd10.disabled = !hasVideos;
+
+        dom.fpsSelect.disabled = !hasVideos;
+        dom.speedSelect.disabled = !hasVideos;
+        dom.btnLoopA.disabled = !hasVideos;
+        dom.btnLoopB.disabled = !hasVideos;
+        dom.btnLoop.disabled = !hasVideos;
+        dom.btnMute.disabled = !hasVideos;
+        dom.volumeSlider.disabled = !hasVideos;
+
+        if (!hasVideos) {
+          dom.btnLoopClear.disabled = true;
+        }
+      }
+
+      function updateTimelineUI(explicitTime = null) {
+        if (state.videos.length === 0) return;
+
+        const duration = getMasterDuration();
+        const current = explicitTime !== null ? explicitTime : state.videos[0].videoEl.currentTime || 0;
+        const pct = duration > 0 ? Math.max(0, Math.min(100, (current / duration) * 100)) : 0;
+
+        const curFrame = timeToFrame(current);
+        const maxFrame = getMaxFrame();
+
+        dom.scrubberFill.style.width = `${pct}%`;
+        dom.scrubberThumb.style.left = `${pct}%`;
+        dom.scrubberContainer.setAttribute('aria-valuemax', String(Math.round(duration * 1000)));
+        dom.scrubberContainer.setAttribute('aria-valuenow', String(Math.round(current * 1000)));
+
+        dom.timecodeReadout.innerHTML =
+          `${formatTimecodeMs(current)} <span class="text-slate-600 mx-1">|</span> <span class="text-[#3B82F6]">F</span> ${curFrame} <span class="text-slate-500">/ ${maxFrame}</span>`;
+      }
+
+      /**
+       * Continuous requestAnimationFrame loop:
+       * - Updates timecode & frame counter at 60fps
+       * - Enforces A-B loop region bounce
+       * - Maintains tight <=40ms drift sync across all secondary videos
+       */
+      function animationLoop() {
+        if (state.videos.length > 0 && state.isPlaying && !state.isScrubbing) {
+          const masterTime = state.videos[0].videoEl.currentTime || 0;
+
+          // Enforce A-B loop region
+          if (state.loopA !== null && state.loopB !== null && state.loopB > state.loopA) {
+            if (masterTime >= state.loopB) {
+              seekAll(state.loopA);
+            }
+          }
+
+          syncSecondariesToMaster(false);
+          updateTimelineUI();
+        }
+        requestAnimationFrame(animationLoop);
+      }
+
+      // =========================================================================
+      // HIGH-PRECISION SCRUBBER INTERACTION & HOVER TOOLTIP
+      // =========================================================================
+
+      function getScrubberTimeFromClientX(clientX) {
+        const rect = dom.scrubberTrack.getBoundingClientRect();
+        if (rect.width <= 0) return { time: 0, ratio: 0 };
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const duration = getMasterDuration();
+        return { time: ratio * duration, ratio };
+      }
+
+      function updateScrubberTooltip(clientX) {
+        if (state.videos.length === 0) {
+          dom.scrubberTooltip.classList.add('hidden');
+          return;
+        }
+        const rect = dom.scrubberContainer.getBoundingClientRect();
+        const { time } = getScrubberTimeFromClientX(clientX);
+        const frame = timeToFrame(time);
+
+        dom.scrubberTooltip.textContent = `${formatTimecodeMs(time)} | F ${frame}`;
+        dom.scrubberTooltip.classList.remove('hidden');
+
+        // Keep tooltip within horizontal bounds
+        const tipWidth = dom.scrubberTooltip.offsetWidth || 120;
+        const localX = clientX - rect.left;
+        const clampedX = Math.max(tipWidth / 2 + 8, Math.min(rect.width - tipWidth / 2 - 8, localX));
+        dom.scrubberTooltip.style.left = `${clampedX}px`;
+        dom.scrubberTooltip.style.transform = 'translateX(-50%)';
+      }
+
+      dom.scrubberContainer.addEventListener('pointermove', (e) => {
+        updateScrubberTooltip(e.clientX);
+        if (state.isScrubbing && state.videos.length > 0) {
+          const { time } = getScrubberTimeFromClientX(e.clientX);
+          seekAll(time);
+        }
+      });
+
+      dom.scrubberContainer.addEventListener('pointerleave', () => {
+        if (!state.isScrubbing) {
+          dom.scrubberTooltip.classList.add('hidden');
+        }
+      });
+
+      dom.scrubberContainer.addEventListener('pointerdown', (e) => {
+        if (state.videos.length === 0) return;
+        e.preventDefault();
+        dom.scrubberContainer.setPointerCapture(e.pointerId);
+        state.isScrubbing = true;
+        state.wasPlayingBeforeScrub = state.isPlaying;
+        if (state.isPlaying) {
+          for (const item of state.videos) item.videoEl.pause();
+        }
+        const { time } = getScrubberTimeFromClientX(e.clientX);
+        seekAll(time);
+        updateScrubberTooltip(e.clientX);
+      });
+
+      const endScrub = (e) => {
+        if (!state.isScrubbing) return;
+        state.isScrubbing = false;
+        dom.scrubberTooltip.classList.add('hidden');
+        try {
+          if (e && e.pointerId !== undefined) {
+            dom.scrubberContainer.releasePointerCapture(e.pointerId);
+          }
+        } catch (_) {}
+        if (state.wasPlayingBeforeScrub) {
+          playAll();
+        }
+      };
+
+      dom.scrubberContainer.addEventListener('pointerup', endScrub);
+      dom.scrubberContainer.addEventListener('pointercancel', endScrub);
+
+      // =========================================================================
+      // CONTROL EVENT LISTENERS
+      // =========================================================================
+
+      // File picking & Clear All
+      dom.btnAddVideos.addEventListener('click', () => dom.fileInput.click());
+      dom.emptyState.addEventListener('click', () => dom.fileInput.click());
+      dom.emptyState.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          dom.fileInput.click();
+        }
+      });
+
+      dom.fileInput.addEventListener('change', (e) => {
+        addFiles(e.target.files);
+        dom.fileInput.value = '';
+      });
+
+      dom.btnClearAll.addEventListener('click', clearAllVideos);
+
+      // Shortcuts Popover toggle
+      dom.btnShortcuts.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isHidden = dom.shortcutsPopover.classList.toggle('hidden');
+        dom.btnShortcuts.setAttribute('aria-expanded', String(!isHidden));
+      });
+
+      document.addEventListener('click', (e) => {
+        if (
+          !dom.shortcutsPopover.classList.contains('hidden') &&
+          !dom.shortcutsPopover.contains(e.target) &&
+          e.target !== dom.btnShortcuts
+        ) {
+          dom.shortcutsPopover.classList.add('hidden');
+          dom.btnShortcuts.setAttribute('aria-expanded', 'false');
+        }
+      });
+
+      // Transport & Frame Stepping buttons
+      dom.btnRestart.addEventListener('click', () => {
+        seekAll(0);
+        showToast('Restarted to Frame 0');
+      });
+      dom.btnStepBack10.addEventListener('click', () => stepFrames(-10));
+      dom.btnStepBack1.addEventListener('click', () => stepFrames(-1));
+      dom.btnPlayPause.addEventListener('click', togglePlayPause);
+      dom.btnStepFwd1.addEventListener('click', () => stepFrames(1));
+      dom.btnStepFwd10.addEventListener('click', () => stepFrames(10));
+
+      // FPS Selector
+      dom.fpsSelect.addEventListener('change', (e) => {
+        state.fps = parseFloat(e.target.value) || 30;
+        updateTimelineUI();
+        showToast(`Frame rate set to ${state.fps} fps`);
+      });
+
+      // Playback Speed Selector
+      function setPlaybackSpeed(rate) {
+        state.playbackRate = rate;
+        dom.speedSelect.value = String(rate);
+        for (const item of state.videos) {
+          item.videoEl.playbackRate = rate;
+        }
+        showToast(`Playback speed: ${rate}×`);
+      }
+
+      dom.speedSelect.addEventListener('change', (e) => {
+        setPlaybackSpeed(parseFloat(e.target.value) || 1);
+      });
+
+      function stepPlaybackSpeed(direction) {
+        const idx = SPEED_STEPS.indexOf(state.playbackRate);
+        const currentIdx = idx === -1 ? SPEED_STEPS.indexOf(1) : idx;
+        const nextIdx = Math.max(0, Math.min(SPEED_STEPS.length - 1, currentIdx + direction));
+        if (nextIdx !== currentIdx) {
+          setPlaybackSpeed(SPEED_STEPS[nextIdx]);
+        }
+      }
+
+      // A-B Loop buttons
+      dom.btnLoopA.addEventListener('click', setLoopPointA);
+      dom.btnLoopB.addEventListener('click', setLoopPointB);
+      dom.btnLoopClear.addEventListener('click', () => clearAbLoop(false));
+
+      // Standard Loop toggle
+      function toggleLoop() {
+        state.isLooping = !state.isLooping;
+        dom.btnLoop.setAttribute('aria-pressed', String(state.isLooping));
+        if (state.isLooping) {
+          dom.btnLoop.className =
+            'w-8 h-8 rounded-md bg-[#3B82F6]/20 border border-[#3B82F6]/50 text-[#3B82F6] hover:bg-[#3B82F6]/30 flex items-center justify-center transition-colors disabled:opacity-35 disabled:pointer-events-none cursor-pointer';
+          showToast('Loop enabled');
+        } else {
+          dom.btnLoop.className =
+            'w-8 h-8 rounded-md bg-[#191F2C] border border-[#242A36] text-slate-400 hover:bg-[#242A36] hover:text-slate-200 flex items-center justify-center transition-colors disabled:opacity-35 disabled:pointer-events-none cursor-pointer';
+          showToast('Loop disabled');
+        }
+      }
+      dom.btnLoop.addEventListener('click', toggleLoop);
+
+      // Master Audio (Video #1)
+      dom.btnMute.addEventListener('click', () => {
+        state.isMuted = !state.isMuted;
+        if (!state.isMuted && state.volume === 0) {
+          state.volume = 0.5;
+          dom.volumeSlider.value = state.volume;
+          setVolumeFill(state.volume);
+        }
+        enforceAudioPolicy();
+      });
+
+      dom.volumeSlider.addEventListener('input', (e) => {
+        state.volume = parseFloat(e.target.value);
+        if (state.volume > 0 && state.isMuted) {
+          state.isMuted = false;
+        }
+        setVolumeFill(state.volume);
+        enforceAudioPolicy();
+      });
+
+      // =========================================================================
+      // FULL-WINDOW EXTERNAL FILE DRAG & DROP
+      // =========================================================================
+
+      function isExternalFileDrag(e) {
+        return !state.draggedId && e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
+      }
+
+      window.addEventListener('dragenter', (e) => {
+        if (!isExternalFileDrag(e)) return;
+        e.preventDefault();
+        state.windowDragDepth++;
+        const remaining = MAX_VIDEOS - state.videos.length;
+        dom.windowDropText.textContent =
+          remaining > 0
+            ? `Drop up to ${remaining} local video file${remaining > 1 ? 's' : ''} to add`
+            : 'Stage is full (4/4 videos loaded)';
+        dom.windowDropOverlay.classList.remove('opacity-0');
+        dom.windowDropOverlay.classList.add('opacity-100');
+      });
+
+      window.addEventListener('dragover', (e) => {
+        if (!isExternalFileDrag(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      });
+
+      window.addEventListener('dragleave', (e) => {
+        if (!isExternalFileDrag(e)) return;
+        state.windowDragDepth = Math.max(0, state.windowDragDepth - 1);
+        if (state.windowDragDepth === 0) {
+          dom.windowDropOverlay.classList.remove('opacity-100');
+          dom.windowDropOverlay.classList.add('opacity-0');
+        }
+      });
+
+      window.addEventListener('drop', (e) => {
+        if (!isExternalFileDrag(e)) return;
+        e.preventDefault();
+        state.windowDragDepth = 0;
+        dom.windowDropOverlay.classList.remove('opacity-100');
+        dom.windowDropOverlay.classList.add('opacity-0');
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          addFiles(e.dataTransfer.files);
+        }
+      });
+
+      // =========================================================================
+      // GLOBAL KEYBOARD SHORTCUTS (DISABLED WHEN FOCUSED ON INPUTS/SELECTS)
+      // =========================================================================
+
+      window.addEventListener('keydown', (e) => {
+        const tag = e.target.tagName;
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target.isContentEditable) {
+          return;
+        }
+
+        // Toggle shortcuts popover with '?'
+        if (e.key === '?') {
+          e.preventDefault();
+          const isHidden = dom.shortcutsPopover.classList.toggle('hidden');
+          dom.btnShortcuts.setAttribute('aria-expanded', String(!isHidden));
+          return;
+        }
+
+        // Escape closes popover or clears A-B loop
+        if (e.key === 'Escape') {
+          if (!dom.shortcutsPopover.classList.contains('hidden')) {
+            dom.shortcutsPopover.classList.add('hidden');
+            dom.btnShortcuts.setAttribute('aria-expanded', 'false');
+            return;
+          }
+          if (state.videos.length > 0) {
+            e.preventDefault();
+            clearAbLoop(false);
+          }
+          return;
+        }
+
+        if (state.videos.length === 0) return;
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayPause();
+        } else if (e.key === ',') {
+          e.preventDefault();
+          stepFrames(-1);
+        } else if (e.key === '.') {
+          e.preventDefault();
+          stepFrames(1);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          if (e.shiftKey) {
+            stepFrames(-10);
+          } else if (state.isPlaying) {
+            seekBySeconds(-2);
+          } else {
+            stepFrames(-1);
+          }
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          if (e.shiftKey) {
+            stepFrames(10);
+          } else if (state.isPlaying) {
+            seekBySeconds(2);
+          } else {
+            stepFrames(1);
+          }
+        } else if (e.key === '[') {
+          e.preventDefault();
+          stepPlaybackSpeed(-1);
+        } else if (e.key === ']') {
+          e.preventDefault();
+          stepPlaybackSpeed(1);
+        } else if (e.key === 'm' || e.key === 'M') {
+          e.preventDefault();
+          dom.btnMute.click();
+        } else if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          seekAll(0);
+          showToast('Restarted to Frame 0');
+        } else if (e.key === 'l' || e.key === 'L') {
+          e.preventDefault();
+          toggleLoop();
+        } else if (e.key === 'i' || e.key === 'I') {
+          e.preventDefault();
+          setLoopPointA();
+        } else if (e.key === 'o' || e.key === 'O') {
+          e.preventDefault();
+          setLoopPointB();
+        }
+      });
+
+      // Revoke all Object URLs on unload to prevent memory leaks
+      window.addEventListener('beforeunload', () => {
+        for (const item of state.videos) {
+          try {
+            URL.revokeObjectURL(item.url);
+          } catch (_) {}
+        }
+      });
+
+      // Initialize volume slider fill and start high-precision rAF sync loop
+      setVolumeFill(state.volume);
+      requestAnimationFrame(animationLoop);
+    })();
+  </script>
+</body>
+</html>
